@@ -71,7 +71,7 @@ describe('blocos', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Excluir' }));
 
-    expect(context.runAction).toHaveBeenCalledWith('unit_delete', { id: 4 });
+    expect(context.runAction).toHaveBeenCalledWith('unit_delete', { id: 4 }, 'b1');
   });
 
   it('confirmação mostra os dados traduzidos e confirma pela API do chat', async () => {

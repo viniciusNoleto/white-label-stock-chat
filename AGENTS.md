@@ -46,6 +46,7 @@ O chat não tem regra de negócio própria: tudo passa por ferramentas MCP que c
 - `libs/mcp/catalog.ts` registra tudo; `tests/unit/libs/catalog.test.ts` falha se alguma rota da API ficar sem ferramenta, e `tests/coverage-api` executa todas contra a API real.
 - `libs/agent/*`: loop do modelo local (cliente OpenAI-compatível próprio, `/v1/chat/completions` em streaming), roteamento de grupos por palavra-chave, fila de inferência (1 por vez), blocos e interações. O modelo propõe; quem grava é o usuário pelo bloco (`/api/chat/blocks/[id]/interaction`).
 - Pedido de cadastro que o modelo respondeu só em texto abre o formulário mesmo assim (`detectCreateIntent` em `libs/agent/router.ts`).
+- Compra declarada ("comprei…", `detectPurchase`) só oferece `stock_entry` e manda ao modelo só a mensagem atual, sem histórico: ele extrai os itens pelo nome e o servidor resolve os produtos (`resolve` da ferramenta).
 - Ids vindos do modelo são conferidos na API antes de virar formulário/confirmação (`libs/agent/optionSources.ts`).
 - Visualizações em `app/(protected)/chat/_components/views` (`listConfigs.tsx` para tabelas). Toda `ViewKind` nova precisa de renderizador.
 

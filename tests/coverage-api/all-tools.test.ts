@@ -102,6 +102,10 @@ describe.skipIf(!EMAIL || !PASSWORD)('cobertura de todas as ferramentas contra a
 
     expect((await call('items_list', { product_id: ids.flour })).data.items).toHaveLength(1);
     expect((await call('items_list', { expiration: 'valid', search: RUN.toUpperCase() })).data).toBeDefined();
+
+    const entry = (await call('stock_entry', { items: [{ product_id: ids.flour, quantity: '3' }], produced_at: TODAY })).data.items;
+    expect(entry).toHaveLength(1);
+    await call('item_write_off', { id: entry[0].id, reason: 'damaged' });
     expect((await call('stock_list', { search: RUN })).data.items.length).toBeGreaterThan(0);
   });
 

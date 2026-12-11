@@ -7,7 +7,8 @@ import { UtilsFor } from '@/src/components/utils/For';
 import { UtilsIf } from '@/src/components/utils/If';
 import { UtilsTable } from '@/src/components/utils/Table';
 import { formatDate, formatDateTime, formatQuantity } from '@/src/utils/format';
-import { useChat } from '../ChatContext';
+import { useContext } from 'react';
+import { useChat, ViewOriginContext } from '../ChatContext';
 import { ExpirationBadge } from './ExpirationBadge';
 import { KeyValues } from './KeyValues';
 import { ColorSwatch } from './listConfigs';
@@ -17,6 +18,7 @@ type ActionButton = { tool: string; icon: string; labelKey: string; color?: stri
 function Actions({ actions }: { actions: ActionButton[] }) {
   const { t } = useTranslation();
   const { busy, runAction } = useChat();
+  const origin = useContext(ViewOriginContext);
 
   return (
     <div className="flex flex-wrap gap-2 border-t border-gray-200 pt-4 dark:border-neutral-800">
@@ -31,7 +33,7 @@ function Actions({ actions }: { actions: ActionButton[] }) {
             color={item.color}
             leftIcon={item.icon}
             disabled={busy}
-            onClick={() => runAction(item.tool, item.args)}
+            onClick={() => runAction(item.tool, item.args, origin)}
           >
             {t(item.labelKey)}
           </FormButton>
@@ -62,7 +64,7 @@ export function ItemView({ data }: { data: Record<string, any> }) {
 
       <Actions
         actions={[
-          { tool: 'item_adjust_quantity', icon: 'lucide:plus-minus', labelKey: 'chat.views.actions.adjust', args: { id: data.id } },
+          ...(data.product?.is_atomic ? [] : [{ tool: 'item_adjust_quantity', icon: 'lucide:diff', labelKey: 'chat.views.actions.adjust', args: { id: data.id } }]),
           { tool: 'item_update', icon: 'lucide:pencil', labelKey: 'common.actions.edit', args: { id: data.id } },
           { tool: 'item_write_off', icon: 'lucide:package-x', labelKey: 'chat.views.actions.writeOff', color: 'red', args: { id: data.id } },
         ]}
@@ -121,8 +123,8 @@ export function ProductView({ data }: { data: Record<string, any> }) {
               rowKey={({ item }) => item.id}
               columns={{ name: t('fields.name'), quantity_required: t('fields.quantity_required'), stock_quantity: t('chat.views.columns.stock') }}
               renderCells={{
-                quantity_required: ({ item }) => formatQuantity(item.quantity_required, i18n.language),
-                stock_quantity: ({ item }) => formatQuantity(item.stock_quantity, i18n.language),
+                quantity_required: ({ item }) => formatQuantity(item.quantity_required, i18n.language, item.unit?.abbreviation),
+                stock_quantity: ({ item }) => formatQuantity(item.stock_quantity, i18n.language, item.unit?.abbreviation),
               }}
             />
           </div>

@@ -38,7 +38,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ sour
     const extra = await Promise.all(missing.map(id => callStockApi<any>(ctx, { path: `${config.path}/${id}` })));
     extra.forEach(result => result.ok && records.push(result.data));
 
-    return jsonOk(records.map(record => ({ value: String(record.id), label: config.label(record) })), MESSAGES.operationOk);
+    return jsonOk(records.map(record => ({ value: String(record.id), label: config.label(record), record })), MESSAGES.operationOk);
   } catch (error) {
     console.error('[chat/options/[source]:GET]', error);
     return jsonError(MESSAGES.serverError, 500);

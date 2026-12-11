@@ -5,7 +5,7 @@ export const STOCK_GLOSSARY = `Glossário do estoque:
 - Atômico (is_atomic=true): cada unidade vira um item com código próprio (BOLO-0001). Granel (false): um lote com quantidade decimal (kg, litro).
 - Item / lote: o que está fisicamente no estoque, com data de produção, validade e armazenamento.
 - Armazenamento: local físico (freezer, vitrine, prateleira). Unidade: unidade de medida (kg, un). Categoria: etiqueta colorida de produtos.
-- Entrada: items_create sem consumir receita. Produção: items_create com consume_components=true (tira os componentes do estoque, FEFO).
+- Entrada (compra, recebimento): stock_entry, com todos os produtos numa chamada só. Produção: items_create com consume_components=true (tira os componentes do estoque, FEFO).
 - FEFO: o que vence primeiro sai primeiro. Nunca sai item vencido.
 - Reservado: quantidade presa num pacote de entrega pendente. Livre = estoque − reservado − vencido.
 - Pacote de entrega: separa produtos para um destinatário (reserva); entregar tira do estoque e é irreversível.

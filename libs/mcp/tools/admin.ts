@@ -50,6 +50,7 @@ export const userDeleteTool = defineTool({
   input: {
     id: idSchema.describe('Id do usuário (use lookup kind=user)'),
   },
+  confirm: { messageKey: 'chat.blocks.confirmMessages.userDelete', labelKey: 'chat.blocks.confirmLabels.delete' },
   subject: (ctx, { id }) => userSubject(ctx, id),
   run: (ctx, { id }) => runStockApi(ctx, { method: 'DELETE', path: `/users/${id}` }, () => `Usuário #${id} removido.`, () => ({ id })),
 });
@@ -101,6 +102,7 @@ export const registrationApproveTool = defineTool({
   input: {
     id: idSchema.describe('Id do pedido'),
   },
+  confirm: { messageKey: 'chat.blocks.confirmMessages.registrationApprove', labelKey: 'chat.blocks.confirmLabels.approve' },
   subject: (ctx, { id }) => requestSubject(ctx, id),
   run: (ctx, { id }) => runStockApi<User>(ctx, { method: 'POST', path: `/registration-requests/${id}/approve` }, user => `Pedido aprovado: ${user.name} (${user.email}) já pode entrar.`),
 });
@@ -115,6 +117,7 @@ export const registrationRejectTool = defineTool({
   input: {
     id: idSchema.describe('Id do pedido'),
   },
+  confirm: { messageKey: 'chat.blocks.confirmMessages.registrationReject', labelKey: 'chat.blocks.confirmLabels.reject' },
   subject: (ctx, { id }) => requestSubject(ctx, id),
   run: (ctx, { id }) => runStockApi(ctx, { method: 'DELETE', path: `/registration-requests/${id}` }, () => `Pedido #${id} recusado.`, () => ({ id })),
 });

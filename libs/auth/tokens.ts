@@ -1,7 +1,7 @@
 import 'server-only';
 
-export const ACCESS_TOKEN_COOKIE = 'access_token';
-export const REFRESH_TOKEN_COOKIE = 'refresh_token';
+export const ACCESS_TOKEN_COOKIE = 'stock_chat_access_token';
+export const REFRESH_TOKEN_COOKIE = 'stock_chat_refresh_token';
 
 // O cookie morre antes do token da API: "cookie presente" implica "token válido", e o `proxy.ts`
 // decide renovar só pela ausência do cookie, sem consultar a API a cada navegação.

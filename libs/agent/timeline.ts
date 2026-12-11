@@ -12,7 +12,9 @@ export async function buildTimeline(conversationId: string): Promise<ITimelineEn
     ...messages
       .filter(message => message.role === 'user' || message.role === 'assistant')
       .map(message => ({ type: 'message' as const, id: message.id, seq: message.seq, role: message.role as 'user' | 'assistant', content: message.content, created_at: message.created_at.toISOString() })),
-    ...blocks.map(block => ({ type: 'block' as const, seq: block.seq, block: toBlockDto(block) })),
+    ...blocks
+      .filter(block => (block.payload as Record<string, unknown>)?.surface !== 'modal')
+      .map(block => ({ type: 'block' as const, seq: block.seq, block: toBlockDto(block) })),
   ];
 
   return entries.sort((a, b) => a.seq - b.seq);

@@ -6,7 +6,7 @@ import { callStockApi } from '../call';
 
 export const LOOKUP_KINDS = ['unit', 'category', 'storage', 'product', 'item', 'package', 'user'] as const;
 
-type Candidate = { id: number; label: string };
+type Candidate = { id: number; name: string; label: string };
 
 const LOOKUP_PATHS: Record<(typeof LOOKUP_KINDS)[number], string> = {
   unit: '/units',
@@ -57,7 +57,7 @@ export async function lookupCandidates(ctx: ToolContext, kind: (typeof LOOKUP_KI
     }
   }
 
-  const candidates: Candidate[] = records.slice(0, 10).map(record => ({ id: record.id, label: candidateLabel(kind, record) }));
+  const candidates: Candidate[] = records.slice(0, 10).map(record => ({ id: record.id, name: record.name ?? record.code ?? String(record.id), label: candidateLabel(kind, record) }));
 
   return { ok: true as const, candidates, requestId: result.requestId };
 }

@@ -8,6 +8,12 @@ import { createErrorBlock, createViewBlock, knownArgs, parseToolArgs, proposeWri
 import { callMcpTool, withMcpClient } from '@/libs/agent/mcpCall';
 import { findStockTool } from '@/libs/mcp/catalog';
 import { getConversationRowRepository, touchConversationRepository } from '@/src/resources/conversation/repositories/conversations';
+import { updateBlockRepository, type StoredBlock } from '@/src/resources/conversation/repositories/blocks';
+
+// Ação da interface abre num modal: o bloco existe (a interação grava por ele), mas fica fora da linha do tempo.
+function asModal(block: StoredBlock) {
+  return updateBlockRepository(block.id, { payload: { ...(block.payload as Record<string, unknown>), surface: 'modal' } });
+}
 
 // Ações da interface (botões de linha, atalhos): abrem o bloco da tool direto, sem passar pelo modelo.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -34,7 +40,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const args = knownArgs(tool, rawArgs);
 
     if (tool.interaction !== 'auto') {
-      const block = await proposeWrite(ctx, id, tool, args);
+      const block = await proposeWrite(ctx, id, tool, args, { locked: Object.keys(args).filter(key => key !== 'id') });
 
       if (!block) {
         const reason = validationMessage(parseToolArgs(tool, args).error!);
@@ -44,7 +50,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
       await touchConversationRepository(id);
 
-      return jsonOk(toBlockDto(block), MESSAGES.operationOk, 201);
+      return jsonOk(toBlockDto(await asModal(block)), MESSAGES.operationOk, 201);
     }
 
     const parsed = parseToolArgs(tool, args);
@@ -56,7 +62,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     await touchConversationRepository(id);
 
-    return jsonOk(toBlockDto(block), MESSAGES.operationOk, 201);
+    return jsonOk(toBlockDto(await asModal(block)), MESSAGES.operationOk, 201);
   } catch (error) {
     console.error('[chat/conversations/[id]/actions:POST]', error);
     return jsonError(MESSAGES.serverError, 500);

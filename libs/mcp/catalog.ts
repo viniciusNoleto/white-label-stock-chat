@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { StockTool, ToolGroup } from './types';
 import { dashboardGetTool } from './tools/dashboard';
-import { itemAdjustQuantityTool, itemGetTool, itemUpdateTool, itemWriteOffTool, itemsCreateTool, itemsListTool, stockListTool } from './tools/stock';
+import { itemAdjustQuantityTool, itemGetTool, itemUpdateTool, itemWriteOffTool, itemsCreateTool, itemsListTool, stockEntryTool, stockListTool } from './tools/stock';
 import { productCreateTool, productDeleteTool, productGetTool, productUpdateTool, productsListTool } from './tools/products';
 import { categoryTools, storageTools, unitTools } from './tools/registry';
 import { packageCreateTool, packageDeleteTool, packageDeliverTool, packageGetTool, packageUpdateTool, packagesListTool } from './tools/deliveries';
@@ -18,6 +18,7 @@ export const STOCK_TOOLS: StockTool<any>[] = [
   itemsListTool,
   itemGetTool,
   itemsCreateTool,
+  stockEntryTool,
   itemUpdateTool,
   itemAdjustQuantityTool,
   itemWriteOffTool,

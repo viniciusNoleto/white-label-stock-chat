@@ -24,6 +24,7 @@ const ENDPOINTS: { method: string; path: string; tool: string; args: Record<stri
   { method: 'DELETE', path: '/item-categories/7', tool: 'category_delete', args: { id: 7 } },
   { method: 'GET', path: '/items', tool: 'items_list', args: {} },
   { method: 'POST', path: '/items', tool: 'items_create', args: { product_id: 1, quantity: '3', produced_at: '2026-01-01' } },
+  { method: 'POST', path: '/items', tool: 'stock_entry', args: { items: [{ product_id: 1, quantity: '3' }], produced_at: '2026-01-01' } },
   { method: 'GET', path: '/items/7', tool: 'item_get', args: { id: 7 } },
   { method: 'PATCH', path: '/items/7', tool: 'item_update', args: { id: 7, storage_id: 2 } },
   { method: 'PATCH', path: '/items/7', tool: 'item_adjust_quantity', args: { id: 7, mode: 'add', quantity: '1' } },
@@ -111,5 +112,62 @@ describe('catálogo MCP', () => {
     const calls = fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${new URL(String(url)).pathname.replace(/^\/api/, '')}`);
 
     expect(calls).toContain(`${method} ${path}`);
+  });
+});
+
+describe('entrada de vários produtos (stock_entry)', () => {
+  const PRODUCTS = [
+    { id: 39, name: 'Bolo Ninho com Morango', sku: 'BOL-NINHO', is_atomic: true, unit: { abbreviation: 'un' } },
+    { id: 24, name: 'Morango fresco', sku: 'MORANGO', is_atomic: false, unit: { abbreviation: 'kg' } },
+    { id: 26, name: 'Caixa para bolo 25 cm com visor', sku: 'CX-25', is_atomic: true, unit: { abbreviation: 'un' } },
+    { id: 40, name: 'Leite integral', sku: 'LEITE', is_atomic: false, unit: { abbreviation: 'L' } },
+    { id: 9, name: 'Leite em pó integral', sku: 'LEI-PO', is_atomic: false, unit: { abbreviation: 'kg' } },
+  ];
+
+  const ok = (data: unknown) => new Response(JSON.stringify({ success: true, message: { 'pt-br': 'ok', 'es-mx': 'ok', 'en-us': 'ok' }, data }), { status: 200, headers: { 'content-type': 'application/json' } });
+
+  it('acha cada produto pelo nome, com plural e preferindo o nome igual', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      const search = (new URL(url).searchParams.get('search') ?? '').toLowerCase();
+
+      return ok({ items: PRODUCTS.filter(product => product.name.toLowerCase().includes(search)), meta: { page: 1, per_page: 10, total: 1, last_page: 1 } });
+    });
+
+    const resolved = await findStockTool('stock_entry')!.resolve!(ctx, { items: [
+      { product: 'caixas para bolo 25 cm com visor', quantity: '15' },
+      { product: 'leite integral', quantity: '6' },
+      { product: 'morango fresco', quantity: '25' },
+      { product: 'morango', quantity: '8' },
+      { product: 'chocolate belga', quantity: '1' },
+    ] });
+
+    expect(resolved.items).toEqual([{ product_id: 26, quantity: '15' }, { product_id: 40, quantity: '6' }, { product_id: 24, quantity: '25' }, { product_id: 24, quantity: '8' }, { quantity: '1' }]);
+  });
+
+  it('armazenamento geral vale para as linhas que não têm o seu', async () => {
+    const resolved = await findStockTool('stock_entry')!.resolve!(ctx, { storage_id: 3, items: [{ product_id: 1, quantity: '2' }, { product_id: 2, quantity: '3', storage_id: 5 }] });
+
+    expect(resolved).toEqual({ items: [{ product_id: 1, quantity: '2', storage_id: 3 }, { product_id: 2, quantity: '3', storage_id: 5 }] });
+  });
+
+  it('grava uma entrada por linha, sem consumir receita, e avisa se parar no meio', async () => {
+    let calls = 0;
+
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      calls += 1;
+      const body = JSON.parse(String(init?.body));
+
+      expect(body.consume_components).toBe(false);
+
+      if (calls === 2) return new Response(JSON.stringify({ success: false, message: { 'pt-br': 'Produto não encontrado.', 'es-mx': 'x', 'en-us': 'x' }, data: null }), { status: 404, headers: { 'content-type': 'application/json' } });
+
+      return ok({ items: [{ id: calls, code: `P-${calls}`, quantity: body.quantity, product: { name: 'P', unit: { abbreviation: 'kg' } } }] });
+    });
+
+    const outcome = await findStockTool('stock_entry')!.run(ctx, { items: [{ product_id: 1, quantity: '2' }, { product_id: 2, quantity: '3' }] });
+
+    expect(outcome.ok).toBe(true);
+    expect(outcome.ok && outcome.data.items).toHaveLength(1);
+    expect(outcome.ok && outcome.summary).toContain('Registradas 1 de 2');
   });
 });

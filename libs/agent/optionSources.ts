@@ -15,7 +15,11 @@ export const OPTION_SOURCES: Record<OptionSource, SourceConfig> = {
     path: '/items',
     showable: true,
     label: record => `${record.code} · ${record.product.name} · ${record.expires_at ?? '—'}`,
-    query: url => ({ product_id: url.searchParams.get('product_id') ?? undefined, expiration: 'valid' }),
+    query: (url) => {
+      const productId = url.searchParams.get('product_id');
+
+      return productId ? { product_id: productId, expiration: 'valid', per_page: '100' } : { expiration: 'valid' };
+    },
   },
   users: { path: '/users', admin: true, showable: false, label: record => `${record.name} (${record.email})` },
 };
@@ -53,7 +57,8 @@ async function cleanValue(field: FormField, value: any, exists: Exists): Promise
   if (field.type === 'repeater' && Array.isArray(value)) {
     const rows = await Promise.all(value.map(row => cleanValues(field.fields, row ?? {}, exists)));
 
-    return rows.filter(row => field.fields.every(sub => sub.type !== 'ref' || !sub.required || row[sub.name] !== undefined));
+    // Some só a linha com id inventado; sem id nenhum, fica para o usuário escolher no formulário.
+    return rows.filter((row, index) => field.fields.every(sub => sub.type !== 'ref' || !sub.required || row[sub.name] !== undefined || value[index]?.[sub.name] === undefined));
   }
 
   return value;

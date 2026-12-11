@@ -10,7 +10,7 @@ import type { IAuthUser } from '@/src/resources/auth/models/AuthUser';
 import { BRAND_NAME } from '@/shared/constants/brand';
 import type { ApiMessage } from '@/shared/types/api';
 import { chatCompletion, LlmUnavailableError, type LlmMessage, type LlmTool, type LlmToolCall } from './llm';
-import { detectCreateIntent, routeToolGroups } from './router';
+import { DEFAULT_GROUPS, detectCreateIntent, detectPurchase, routeToolGroups } from './router';
 import { buildSystemPrompt, businessToday } from './prompt';
 import { withInferenceSlot } from './queue';
 import { callMcpTool, withMcpClient } from './mcpCall';
@@ -50,6 +50,12 @@ export const LLM_UNAVAILABLE: ApiMessage = {
   'pt-br': 'O modelo local não respondeu. Confira se o servidor de IA está no ar e tente de novo.',
   'es-mx': 'El modelo local no respondió. Verifica que el servidor de IA esté en línea e inténtalo de nuevo.',
   'en-us': 'The local model did not answer. Check that the AI server is running and try again.',
+};
+
+export const EMPTY_ANSWER: ApiMessage = {
+  'pt-br': 'Não consegui entender o pedido. Pode reformular com mais detalhes?',
+  'es-mx': 'No logré entender la solicitud. ¿Puedes reformularla con más detalles?',
+  'en-us': 'I could not understand the request. Could you rephrase it with more detail?',
 };
 
 export function toLlmHistory(rows: StoredMessage[]): LlmMessage[] {
@@ -119,7 +125,9 @@ type RunTurnInput = {
 export async function runAgentTurn({ ctx, user, conversationId, previousGroups, text, emit, signal }: RunTurnInput) {
   const llmEnv = readLlmEnv();
   const groups = routeToolGroups(text, previousGroups, ctx.isAdmin);
-  const allowed = new Set(toolsInGroups(groups, ctx.isAdmin).map(tool => tool.name));
+  // Compra declarada: o modelo só extrai os itens, sem o histórico, que o prende ao assunto anterior.
+  const purchase = detectPurchase(text);
+  const allowed = new Set(purchase ? ['stock_entry'] : toolsInGroups(groups, ctx.isAdmin).map(tool => tool.name));
 
   await insertMessageRepository({ conversation_id: conversationId, role: 'user', content: text });
   await touchConversationRepository(conversationId, { tool_groups: groups.join(',') });
@@ -127,11 +135,20 @@ export async function runAgentTurn({ ctx, user, conversationId, previousGroups, 
   const system = buildSystemPrompt({ user, locale: ctx.locale, today: businessToday(readStockApiEnv().businessTimezone), brand: BRAND_NAME, noThink: llmEnv.noThink });
 
   await withMcpClient(ctx, async client => {
-    const tools = [...await listModelTools(client, allowed), ASK_CHOICE_TOOL];
+    let tools = [...await listModelTools(client, allowed), ASK_CHOICE_TOOL];
     let repairs = 0;
+    let widened = false;
+    let shownBlock = false;
+    const showBlock = (block: Parameters<typeof toBlockDto>[0]) => {
+      shownBlock = true;
+      emit({ type: 'block', block: toBlockDto(block) });
+    };
+    const proposed = new Set<string>();
 
     for (let step = 0; step < llmEnv.maxSteps; step += 1) {
-      const history = toLlmHistory(await listRecentMessagesRepository(conversationId, HISTORY_LIMIT));
+      const history: LlmMessage[] = purchase && step === 0
+        ? [{ role: 'user', content: text }]
+        : toLlmHistory(await listRecentMessagesRepository(conversationId, HISTORY_LIMIT));
 
       emit({ type: 'status', status: 'thinking' });
 
@@ -140,7 +157,7 @@ export async function runAgentTurn({ ctx, user, conversationId, previousGroups, 
         position => emit({ type: 'queued', position }),
       );
 
-      const fallback = step === 0 && !result.toolCalls.length ? detectCreateIntent(text) : null;
+      const fallback = step === 0 && !result.toolCalls.length ? (purchase ? 'stock_entry' : detectCreateIntent(text)) : null;
 
       if (fallback) {
         allowed.add(fallback);
@@ -149,6 +166,20 @@ export async function runAgentTurn({ ctx, user, conversationId, previousGroups, 
       }
 
       const toolCalls: LlmToolCall[] = result.toolCalls;
+
+      // Resposta vazia costuma ser roteamento sem a ferramenta certa: tenta uma vez com os grupos padrão.
+      if (!result.content && !toolCalls.length && !shownBlock) {
+        if (widened) {
+          emit({ type: 'error', message: EMPTY_ANSWER });
+          return;
+        }
+
+        widened = true;
+        toolsInGroups(DEFAULT_GROUPS, ctx.isAdmin).forEach(tool => allowed.add(tool.name));
+        tools = [...await listModelTools(client, allowed), ASK_CHOICE_TOOL];
+        continue;
+      }
+
       const assistant = await insertMessageRepository({
         conversation_id: conversationId,
         role: 'assistant',
@@ -180,7 +211,7 @@ export async function runAgentTurn({ ctx, user, conversationId, previousGroups, 
           const options = Array.isArray(rawArgs.options) ? rawArgs.options.map(String).slice(0, 8) : [];
           const block = await createChoiceBlock(conversationId, String(rawArgs.question ?? ''), options);
 
-          emit({ type: 'block', block: toBlockDto(block) });
+          showBlock(block);
           await reply('Pergunta exibida; a resposta virá na próxima mensagem do usuário.');
           waitingUser = true;
           continue;
@@ -198,6 +229,14 @@ export async function runAgentTurn({ ctx, user, conversationId, previousGroups, 
 
         if (tool.interaction !== 'auto') {
           const args = knownArgs(tool, rawArgs);
+          const proposal = `${tool.name}:${JSON.stringify(args)}`;
+
+          // Repetir a mesma proposta é sinal de que o pedido acabou.
+          if (proposed.has(proposal)) {
+            await reply('Esse formulário já está na tela.');
+            waitingUser = true;
+            continue;
+          }
 
           if ('id' in tool.input && (args.id === undefined || args.id === null)) {
             needsRepair = true;
@@ -213,11 +252,13 @@ export async function runAgentTurn({ ctx, user, conversationId, previousGroups, 
             continue;
           }
 
-          emit({ type: 'block', block: toBlockDto(block) });
-          await reply(block.kind === 'confirm'
-            ? 'Confirmação exibida ao usuário; a ação só acontece quando ele confirmar. Não repita os dados.'
-            : 'Formulário exibido ao usuário para revisar e enviar. Não repita os dados.');
-          waitingUser = true;
+          proposed.add(proposal);
+          showBlock(block);
+          await reply(`${block.kind === 'confirm'
+            ? 'Confirmação exibida ao usuário; a ação só acontece quando ele confirmar.'
+            : 'Formulário exibido ao usuário para revisar e enviar.'} Se o pedido tiver outros itens ainda sem formulário, chame a ferramenta para o próximo agora; senão, termine sem repetir os dados.`);
+          // O formulário da rede de segurança ou da compra (todos os itens numa chamada) já é a resposta inteira.
+          if (call.id.startsWith('intent_') || purchase) waitingUser = true;
           continue;
         }
 
@@ -233,7 +274,7 @@ export async function runAgentTurn({ ctx, user, conversationId, previousGroups, 
 
         if (!outcome.ok) {
           // "Não encontrado" o modelo resolve sozinho (lookup); o resto o usuário precisa ver.
-          if (outcome.error.code !== 'not_found') emit({ type: 'block', block: toBlockDto(await createErrorBlock(conversationId, tool.name, parsed.data, outcome.error)) });
+          if (outcome.error.code !== 'not_found') showBlock(await createErrorBlock(conversationId, tool.name, parsed.data, outcome.error));
 
           await reply(outcome.summary);
           continue;
@@ -241,7 +282,7 @@ export async function runAgentTurn({ ctx, user, conversationId, previousGroups, 
 
         if (tool.view && tool.view !== 'lookup') {
           const block = await createViewBlock(conversationId, tool, parsed.data, outcome.data);
-          emit({ type: 'block', block: toBlockDto(block) });
+          showBlock(block);
         }
 
         await reply(outcome.summary);

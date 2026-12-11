@@ -66,17 +66,30 @@ export async function createChoiceBlock(conversationId: string, question: string
   return insertBlockRepository({ conversation_id: conversationId, kind: 'choice', tool: 'ui_ask_choice', status: 'pending', args: {}, payload: { question, options } });
 }
 
-// Confirmação só com argumentos completos; faltando algo, o mesmo pedido vira formulário.
-export async function proposeWrite(ctx: ToolContext, conversationId: string, tool: StockTool<any>, rawArgs: Record<string, any>) {
-  const { values: args, changed } = await dropUnknownReferences(ctx, tool.form?.fields, knownArgs(tool, rawArgs));
+async function loadFormContext(ctx: ToolContext, tool: StockTool<any>, args: Record<string, any>) {
+  return tool.formContext ? await tool.formContext(ctx, args).catch(() => null) : null;
+}
+
+// Confirmação só com argumentos completos; faltando algo (ou edição parcial sem nenhuma mudança), o mesmo pedido vira formulário.
+export async function proposeWrite(ctx: ToolContext, conversationId: string, tool: StockTool<any>, rawArgs: Record<string, any>, { locked = [] }: { locked?: string[] } = {}) {
+  const known = knownArgs(tool, rawArgs);
+  const resolved = tool.resolve ? await tool.resolve(ctx, known).catch(() => known) : known;
+  const { values: args, changed } = await dropUnknownReferences(ctx, tool.form?.fields, resolved);
   const parsed = parseToolArgs(tool, args);
   const id = typeof args.id === 'number' || typeof args.id === 'string' ? Number(args.id) : null;
   const subject = id && tool.subject ? await tool.subject(ctx, { id }).catch(() => null) : null;
+  const emptyEdit = !!tool.partial && Object.keys(args).every(key => key === 'id');
 
-  if (tool.interaction === 'confirm' && parsed.success && !changed) {
+  if (tool.interaction === 'confirm' && parsed.success && !changed && !(emptyEdit && tool.form)) {
+    const formContext = tool.confirm?.variant ? await loadFormContext(ctx, tool, parsed.data) : null;
+
     const payload: ConfirmPayload & { subject: string | null } = {
       lines: tool.describe?.(parsed.data) ?? [],
       subject,
+      messageKey: tool.confirm?.messageKey,
+      confirmLabelKey: tool.confirm?.labelKey,
+      variant: tool.confirm?.variant,
+      context: formContext?.context,
       irreversible: !!tool.irreversible,
       destructive: !!tool.destructive,
       editable: !!tool.form,
@@ -87,18 +100,24 @@ export async function proposeWrite(ctx: ToolContext, conversationId: string, too
 
   if (!tool.form) return null;
 
-  return createFormBlock(ctx, conversationId, tool, parsed.success ? parsed.data : args, subject);
+  return createFormBlock(ctx, conversationId, tool, parsed.success ? parsed.data : args, subject, locked);
 }
 
-export async function buildFormPayload(ctx: ToolContext, tool: StockTool<any>, args: Record<string, any>, subject: string | null) {
-  const initial = tool.partial && args.id && tool.prefill ? await tool.prefill(ctx, { id: args.id }).catch(() => null) : null;
+export async function buildFormPayload(ctx: ToolContext, tool: StockTool<any>, args: Record<string, any>, subject: string | null, locked: string[] = []) {
+  const [initial, formContext] = await Promise.all([
+    tool.partial && args.id && tool.prefill ? tool.prefill(ctx, { id: args.id }).catch(() => null) : null,
+    loadFormContext(ctx, tool, args),
+  ]);
   const proposed = Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'id'));
   const values = { ...(initial ?? {}), ...proposed };
+  const lockedFields = [...new Set([...locked, ...(formContext?.locked ?? [])])];
 
   const payload: FormPayload & { subject: string | null } = {
     form: tool.form!,
     values,
     initial: initial ?? undefined,
+    context: formContext?.context,
+    locked: lockedFields.length ? lockedFields : undefined,
     irreversible: !!tool.irreversible,
     subject,
   };
@@ -106,8 +125,8 @@ export async function buildFormPayload(ctx: ToolContext, tool: StockTool<any>, a
   return payload;
 }
 
-export async function createFormBlock(ctx: ToolContext, conversationId: string, tool: StockTool<any>, args: Record<string, any>, subject: string | null) {
-  const payload = await buildFormPayload(ctx, tool, args, subject);
+export async function createFormBlock(ctx: ToolContext, conversationId: string, tool: StockTool<any>, args: Record<string, any>, subject: string | null, locked: string[] = []) {
+  const payload = await buildFormPayload(ctx, tool, args, subject, locked);
   const hidden = args.id !== undefined ? { id: Number(args.id) } : {};
 
   return insertBlockRepository({ conversation_id: conversationId, kind: 'form', tool: tool.name, status: 'pending', args: hidden, payload });

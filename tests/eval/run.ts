@@ -16,6 +16,8 @@ const CASES: Case[] = [
   { prompt: 'mostra o painel do estoque', accept: ['dashboard_get'] },
   { prompt: 'quais itens vencem nos próximos 7 dias?', accept: ['items_list', 'stock_list'] },
   { prompt: 'fiz 8 bolos de cenoura hoje', accept: ['lookup', 'items_create'] },
+  { prompt: 'Comprei 4 unidades de Leite em Pó e 8 unidades de morango', accept: ['stock_entry'] },
+  { prompt: 'Comprei: 15 caixas para bolo 25 cm com visor, 10 L de creme de leite fresco 35%, 2 Kg de leite condensado, 10Kg de leite em pó integral, 6 L  de leite integral, 25 Kg de morango fresco e 12 ovos brancos grandes.', accept: ['stock_entry'] },
   { prompt: 'cadastra a unidade litro, abreviação L', accept: ['unit_create'] },
   { prompt: 'quero criar um produto novo', accept: ['product_create'] },
   { prompt: 'lista as entregas pendentes', accept: ['packages_list'] },

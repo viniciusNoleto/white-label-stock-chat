@@ -130,7 +130,7 @@ describe('ações pela interface (sem modelo)', () => {
 
     const response = await getOptions(apiRequest('/api/chat/options/units?search=quilo', { cookie: ADMIN_COOKIE }), routeParams({ source: 'units' }));
 
-    expect((await response.json()).data).toEqual([{ value: '1', label: 'Quilograma (kg)' }]);
+    expect((await response.json()).data).toEqual([{ value: '1', label: 'Quilograma (kg)', record: expect.objectContaining({ id: 1, abbreviation: 'kg' }) }]);
     expect((await getOptions(apiRequest('/api/chat/options/users', { cookie: MEMBER_COOKIE }), routeParams({ source: 'users' }))).status).toBe(403);
   });
 });
@@ -155,16 +155,41 @@ describe('mensagens com o modelo', () => {
     expect(detail.timeline.map((entry: any) => entry.type)).toEqual(['message', 'block', 'message']);
   });
 
-  it('escrita: para no formulário pendente sem gravar nada', async () => {
-    const { api, llmRequests } = installFakes({ llm: [{ toolCalls: [{ name: 'unit_create', arguments: { name: 'Litro' } }] }] });
+  it('escrita: abre um formulário por item pedido, sem gravar nada, e não repete o mesmo', async () => {
+    const { api, llmRequests } = installFakes({ llm: [
+      { toolCalls: [{ name: 'unit_create', arguments: { name: 'Litro' } }] },
+      { toolCalls: [{ name: 'unit_create', arguments: { name: 'Metro' } }] },
+      { toolCalls: [{ name: 'unit_create', arguments: { name: 'Metro' } }] },
+    ] });
     const id = await newConversation();
 
-    const events = await readEvents(await sendMessage(apiRequest(`/api/chat/conversations/${id}/messages`, { method: 'POST', cookie: ADMIN_COOKIE, body: { content: 'cria a unidade litro' } }), routeParams({ id })));
-    const block = events.find(event => event.type === 'block').block;
+    const events = await readEvents(await sendMessage(apiRequest(`/api/chat/conversations/${id}/messages`, { method: 'POST', cookie: ADMIN_COOKIE, body: { content: 'cria as unidades litro e metro' } }), routeParams({ id })));
+    const blocks = events.filter(event => event.type === 'block').map(event => event.block);
 
-    expect(block).toMatchObject({ kind: 'form', status: 'pending', payload: { values: { name: 'Litro' } } });
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0]).toMatchObject({ kind: 'form', status: 'pending', payload: { values: { name: 'Litro' } } });
+    expect(blocks[1]).toMatchObject({ kind: 'form', status: 'pending', payload: { values: { name: 'Metro' } } });
     expect(api.requests.filter(request => request.startsWith('POST /units'))).toEqual([]);
-    expect(llmRequests).toHaveLength(1);
+    expect(llmRequests).toHaveLength(3);
+  });
+
+  it('compra declarada: o modelo só extrai os itens, sem o histórico, e abre um formulário único de entrada', async () => {
+    const { api, llmRequests } = installFakes({ llm: [
+      { content: 'Há 1 unidade.' },
+      { toolCalls: [{ name: 'stock_entry', arguments: { items: [{ product: 'farinha', quantity: '10' }, { product: 'ovos', quantity: '12' }] } }] },
+    ] });
+    const id = await newConversation();
+
+    await readEvents(await sendMessage(apiRequest(`/api/chat/conversations/${id}/messages`, { method: 'POST', cookie: ADMIN_COOKIE, body: { content: 'quais unidades existem?' } }), routeParams({ id })));
+    const events = await readEvents(await sendMessage(apiRequest(`/api/chat/conversations/${id}/messages`, { method: 'POST', cookie: ADMIN_COOKIE, body: { content: 'Comprei 10 kg de farinha e 12 ovos' } }), routeParams({ id })));
+    const blocks = events.filter(event => event.type === 'block').map(event => event.block);
+
+    expect(llmRequests).toHaveLength(2);
+    expect(llmRequests[1].messages.map((message: any) => message.role)).toEqual(['system', 'user']);
+    expect(llmRequests[1].tools.map((tool: any) => tool.function.name)).toEqual(['stock_entry', 'ui_ask_choice']);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ kind: 'form', tool: 'stock_entry', status: 'pending', payload: { values: { items: [{ quantity: '10' }, { quantity: '12' }] } } });
+    expect(api.requests.filter(request => request.startsWith('POST /items'))).toEqual([]);
   });
 
   it('pedido de cadastro respondido só em texto abre o formulário mesmo assim', async () => {

@@ -84,7 +84,7 @@ export const LIST_CONFIGS: Record<string, ListConfig> = {
       storage: ({ item }) => item.storage?.name ?? '—',
     }),
     actions: [
-      { tool: 'item_adjust_quantity', icon: 'lucide:plus-minus', labelKey: 'chat.views.actions.adjust', args: row => ({ id: row.id }) },
+      { tool: 'item_adjust_quantity', icon: 'lucide:diff', labelKey: 'chat.views.actions.adjust', args: row => ({ id: row.id }), hidden: row => !!row.product?.is_atomic },
       edit('item_update'),
       { tool: 'item_write_off', icon: 'lucide:package-x', labelKey: 'chat.views.actions.writeOff', color: 'red', args: row => ({ id: row.id }) },
     ],

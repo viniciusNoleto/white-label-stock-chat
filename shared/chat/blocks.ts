@@ -48,13 +48,21 @@ export type FormPayload = {
   form: FormSpec;
   values: Record<string, any>;
   initial?: Record<string, any>;
+  context?: Record<string, any>;
+  locked?: string[];
   irreversible?: boolean;
   result?: ViewPayload;
   error?: BlockError;
 };
 
+export type ConfirmVariant = 'deliverPackage';
+
 export type ConfirmPayload = {
   lines: ConfirmLine[];
+  messageKey?: string;
+  confirmLabelKey?: string;
+  variant?: ConfirmVariant;
+  context?: Record<string, any>;
   irreversible?: boolean;
   destructive?: boolean;
   editable?: boolean;

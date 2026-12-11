@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
 import { useTranslation } from 'react-i18next';
@@ -94,9 +94,9 @@ export function useSendMessageLogicData({ conversationId, onConversationCreated 
     }
   }
 
-  function stop() {
+  const stop = useCallback(() => {
     abortRef.current?.abort();
-  }
+  }, []);
 
   return { status, queuePosition, runningTool, streamingText, liveEntries, send, stop };
 }

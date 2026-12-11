@@ -7,6 +7,7 @@ import { listSummary } from '../summary';
 import { COLOR_PATTERN, DEFAULT_PER_PAGE, idSchema, pageSchema, perPageSchema, searchSchema } from '../schemas';
 import type { ViewKind } from '@/shared/chat/blocks';
 import type { FormField } from '@/shared/chat/forms';
+import { DEFAULT_COLOR_SWATCHES, PRIMARY_COLOR } from '@/shared/constants/colors';
 
 type RegistryRecord = { id: number; name: string; abbreviation?: string; color_hex?: string; description?: string | null };
 
@@ -23,6 +24,7 @@ type RegistryConfig = {
   createShape: z.ZodRawShape;
   updateShape: z.ZodRawShape;
   line: (record: RegistryRecord) => string;
+  deleteMessageKey: string;
   prefill: (record: RegistryRecord) => Record<string, any>;
 };
 
@@ -98,6 +100,7 @@ function registryTools(config: RegistryConfig): StockTool<any>[] {
       input: {
         id: idSchema,
       },
+      confirm: { messageKey: config.deleteMessageKey, labelKey: 'chat.blocks.confirmLabels.delete' },
       subject: (ctx, { id }) => recordSubject(ctx, config.path, id),
       run: (ctx, { id }) => runStockApi(ctx, { method: 'DELETE', path: `${config.path}/${id}` }, () => `Excluído #${id}.`, () => ({ id })),
     }),
@@ -116,9 +119,10 @@ export const unitTools = registryTools({
   listView: 'units',
   recordView: 'unit',
   fields: [
-    { name: 'name', type: 'text', required: true, max: 100, span: 6 },
-    { name: 'abbreviation', type: 'text', required: true, max: 20, span: 6 },
+    { name: 'name', type: 'text', required: true, max: 100, span: 12, placeholderKey: 'chat.forms.placeholders.name' },
+    { name: 'abbreviation', type: 'text', required: true, max: 20, span: 12, placeholderKey: 'chat.forms.placeholders.abbreviation' },
   ],
+  deleteMessageKey: 'chat.blocks.confirmMessages.unitDelete',
   createShape: { name: name.describe('Nome, ex.: Quilograma'), abbreviation: z.string().trim().min(1).max(20).describe('Abreviação, ex.: kg') },
   updateShape: { name: name.optional(), abbreviation: z.string().trim().min(1).max(20).optional() },
   line: record => `#${record.id} ${record.name} (${record.abbreviation})`,
@@ -135,9 +139,10 @@ export const categoryTools = registryTools({
   listView: 'categories',
   recordView: 'category',
   fields: [
-    { name: 'name', type: 'text', required: true, max: 100, span: 6 },
-    { name: 'color_hex', type: 'color', required: true, span: 6 },
+    { name: 'name', type: 'text', required: true, max: 100, span: 12, placeholderKey: 'chat.forms.placeholders.name' },
+    { name: 'color_hex', type: 'color', required: true, defaultValue: PRIMARY_COLOR, swatches: DEFAULT_COLOR_SWATCHES, span: 12, placeholderKey: 'chat.forms.placeholders.colorHex' },
   ],
+  deleteMessageKey: 'chat.blocks.confirmMessages.categoryDelete',
   createShape: { name: name.describe('Nome da categoria'), color_hex: z.string().regex(new RegExp(COLOR_PATTERN)).describe('Cor #RRGGBB, ex.: #2563EB') },
   updateShape: { name: name.optional(), color_hex: z.string().regex(new RegExp(COLOR_PATTERN)).optional() },
   line: record => `#${record.id} ${record.name} (${record.color_hex})`,
@@ -154,9 +159,10 @@ export const storageTools = registryTools({
   listView: 'storages',
   recordView: 'storage',
   fields: [
-    { name: 'name', type: 'text', required: true, max: 100, span: 12 },
-    { name: 'description', type: 'textarea', span: 12 },
+    { name: 'name', type: 'text', required: true, max: 100, span: 12, placeholderKey: 'chat.forms.placeholders.name' },
+    { name: 'description', type: 'textarea', span: 12, placeholderKey: 'chat.forms.placeholders.storageDescription' },
   ],
+  deleteMessageKey: 'chat.blocks.confirmMessages.storageDelete',
   createShape: { name: name.describe('Nome, ex.: Freezer 2'), description: z.string().trim().nullable().optional() },
   updateShape: { name: name.optional(), description: z.string().trim().nullable().optional() },
   line: record => `#${record.id} ${record.name}${record.description ? ` — ${record.description}` : ''}`,

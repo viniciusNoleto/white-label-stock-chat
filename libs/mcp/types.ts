@@ -3,7 +3,7 @@ import 'server-only';
 import type { z } from 'zod';
 import type { ApiMessage } from '@/shared/types/api';
 import type { SupportedLocale } from '@/shared/constants/locale';
-import type { ConfirmLine, ToolInteraction, ViewKind } from '@/shared/chat/blocks';
+import type { ConfirmLine, ConfirmVariant, ToolInteraction, ViewKind } from '@/shared/chat/blocks';
 import type { FormSpec } from '@/shared/chat/forms';
 
 export type ToolGroup =
@@ -47,6 +47,11 @@ export type ToolOutcome =
   | { ok: true; data: Record<string, any>; summary: string; requestId: string | null }
   | { ok: false; error: ToolError };
 
+export type FormContext = {
+  context?: Record<string, any>;
+  locked?: string[];
+};
+
 export type StockTool<S extends z.ZodRawShape = z.ZodRawShape> = {
   name: string;
   description: string;
@@ -64,6 +69,9 @@ export type StockTool<S extends z.ZodRawShape = z.ZodRawShape> = {
   form?: FormSpec;
   partial?: boolean;
   prefill?: (ctx: ToolContext, args: Record<string, any>) => Promise<Record<string, any> | null>;
+  formContext?: (ctx: ToolContext, args: Record<string, any>) => Promise<FormContext | null>;
+  resolve?: (ctx: ToolContext, args: Record<string, any>) => Promise<Record<string, any>>;
+  confirm?: { messageKey?: string; labelKey?: string; variant?: ConfirmVariant };
   subject?: (ctx: ToolContext, args: z.infer<z.ZodObject<S>>) => Promise<string | null>;
   describe?: (args: z.infer<z.ZodObject<S>>) => ConfirmLine[];
   run: (ctx: ToolContext, args: z.infer<z.ZodObject<S>>) => Promise<ToolOutcome>;

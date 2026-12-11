@@ -50,8 +50,12 @@ export function FormBlock({ block }: { block: IBlock }) {
               <DynamicForm
                 fields={payload.form.fields}
                 values={payload.values ?? {}}
-                warning={payload.form.warningKey ? t(payload.form.warningKey) : payload.irreversible ? t('chat.blocks.irreversible') : undefined}
-                submitLabel={t('chat.blocks.submit')}
+                context={payload.context}
+                locked={payload.locked}
+                variant={payload.form.variant}
+                warning={payload.irreversible ? t('chat.blocks.irreversible') : undefined}
+                submitLabel={t(payload.form.submitKey ?? 'chat.blocks.submit')}
+                submitIcon={payload.form.submitIcon}
                 loading={interactIsLoading}
                 onSubmit={values => interact({ action: 'submit', values })}
                 onCancel={() => interact({ action: 'cancel' })}

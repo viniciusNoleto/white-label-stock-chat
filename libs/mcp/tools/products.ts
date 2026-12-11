@@ -19,13 +19,41 @@ type Product = {
   items_count: number;
   unit: { id: number; name: string; abbreviation: string };
   categories?: { id: number; name: string }[];
-  components?: { id: number; name: string; quantity_required: string; stock_quantity: string }[];
+  components?: { id: number; name: string; is_atomic: boolean; unit?: { abbreviation: string }; quantity_required: string; stock_quantity: string; reserved_quantity: string; expired_quantity: string }[];
 };
 
 const productLine = (product: Product) => `#${product.id} ${product.name}${product.sku ? ` (${product.sku})` : ''} · ${product.is_atomic ? 'atômico' : 'granel'} · estoque ${qty(product.stock_quantity, product.unit)} (reservado ${qty(product.reserved_quantity, product.unit)}, vencido ${qty(product.expired_quantity, product.unit)})`;
 
-const productDetail = (product: Product) => {
-  const recipe = product.components?.length ? ` Receita: ${product.components.map(component => `${component.name} ${Number(component.quantity_required)}`).join(', ')}.` : ' Sem receita.';
+type StockAmounts = { stock_quantity: string; reserved_quantity: string; expired_quantity: string };
+
+// Livre = estoque − reservado − vencido: a produção nunca consome o que está separado em pacote ou vencido.
+const freeStock = (amounts: StockAmounts) => Math.max(0, Number(amounts.stock_quantity) - Number(amounts.reserved_quantity) - Number(amounts.expired_quantity));
+
+const producibleSummary = (product: Product) => {
+  const limits = (product.components ?? []).map(component => ({ name: component.name, max: freeStock(component) / Number(component.quantity_required) }));
+  const bottleneck = limits.reduce((lowest, current) => (current.max < lowest.max ? current : lowest));
+  const max = product.is_atomic ? Math.floor(bottleneck.max + 1e-9) : Math.floor(bottleneck.max * 10_000) / 10_000;
+
+  return ` Com o estoque livre dos componentes dá para produzir ${qty(String(max), product.unit)} (limitado por ${bottleneck.name}); isso é diferente do estoque pronto do produto.`;
+};
+
+const round4 = (value: number) => Number(value.toFixed(4));
+
+// Falta = necessário para o alvo − livre: o modelo pequeno não faz essa subtração sozinho.
+const shortageSummary = (product: Product, target: number) => {
+  const shortages = (product.components ?? [])
+    .map(component => ({ component, missing: round4(Number(component.quantity_required) * target - freeStock(component)) }))
+    .filter(({ missing }) => missing > 0);
+
+  if (!shortages.length) return ` Para produzir ${target}, o estoque livre já basta: não falta comprar nada.`;
+
+  return ` Para produzir ${target}, falta comprar (já descontado o estoque livre): ${shortages.map(({ component, missing }) => `${component.name}: ${qty(String(missing), component.unit)}`).join(', ')}. Os demais componentes já bastam.`;
+};
+
+const productDetail = (product: Product, target?: number) => {
+  const recipe = product.components?.length
+    ? ` Receita por unidade (componente: necessário / livre em estoque): ${product.components.map(component => `${component.name}: ${qty(component.quantity_required, component.unit)} / ${qty(String(round4(freeStock(component))), component.unit)}`).join(', ')}.${producibleSummary(product)}${target ? shortageSummary(product, target) : ''}`
+    : ' Sem receita.';
   const categories = product.categories?.length ? ` Categorias: ${product.categories.map(category => category.name).join(', ')}.` : '';
 
   return `Produto ${productLine(product)}. Validade ${product.shelf_life_days ?? '—'} dias.${categories}${recipe}`;
@@ -43,19 +71,27 @@ const componentSchema = z.object({
 });
 
 const productFields: FormField[] = [
-  { name: 'name', type: 'text', required: true, max: 255, span: 6 },
-  { name: 'sku', type: 'text', max: 40, pattern: SKU_PATTERN, span: 6 },
-  { name: 'unit_id', type: 'ref', source: 'units', required: true, span: 6 },
-  { name: 'shelf_life_days', type: 'integer', min: 1, max: 36500, span: 6 },
-  { name: 'is_atomic', type: 'switch', span: 12 },
-  { name: 'category_ids', type: 'ref', source: 'categories', multiple: true, span: 12 },
+  { name: 'name', type: 'text', required: true, max: 255, span: 8, placeholderKey: 'chat.forms.placeholders.productName' },
+  { name: 'sku', type: 'text', max: 40, pattern: SKU_PATTERN, span: 4, placeholderKey: 'chat.forms.placeholders.sku', messages: { pattern: 'chat.forms.validation.sku' } },
+  {
+    name: 'is_atomic',
+    type: 'switch',
+    defaultValue: true,
+    span: 12,
+    lockedDescriptionKey: 'chat.forms.descriptions.modeLocked',
+    segmented: { onKey: 'chat.forms.labels.atomic', offKey: 'chat.forms.labels.bulk', onDescriptionKey: 'chat.forms.descriptions.atomicMode', offDescriptionKey: 'chat.forms.descriptions.bulkMode' },
+  },
+  { name: 'unit_id', type: 'ref', source: 'units', required: true, span: 6, placeholderKey: 'chat.forms.placeholders.unit' },
+  { name: 'shelf_life_days', type: 'integer', min: 1, max: 36500, span: 6, placeholderKey: 'chat.forms.placeholders.shelfLife', descriptionKey: 'chat.forms.descriptions.shelfLife', messages: { integer: 'chat.forms.validation.shelfLife', min: 'chat.forms.validation.shelfLife' } },
+  { name: 'category_ids', type: 'ref', source: 'categories', multiple: true, span: 12, placeholderKey: 'chat.forms.placeholders.categories' },
   {
     name: 'components',
     type: 'repeater',
     span: 12,
+    descriptionKey: 'chat.forms.descriptions.components',
     fields: [
-      { name: 'id', type: 'ref', source: 'products', required: true, span: 6, labelKey: 'fields.product_id' },
-      { name: 'quantity_required', type: 'decimal', positive: true, required: true, span: 6 },
+      { name: 'id', type: 'ref', source: 'products', required: true, span: 8, labelKey: 'fields.product_id', placeholderKey: 'chat.forms.placeholders.product' },
+      { name: 'quantity_required', type: 'decimal', positive: true, required: true, atomicFrom: 'id', span: 4, placeholderKey: 'chat.forms.placeholders.quantity', messages: { integer: 'chat.forms.validation.componentInteger', positive: 'chat.forms.validation.componentQuantity', required: 'chat.forms.validation.componentQuantity' } },
     ],
   },
 ];
@@ -78,15 +114,16 @@ export const productsListTool = defineTool({
 
 export const productGetTool = defineTool({
   name: 'product_get',
-  description: 'Detalhes de um produto: estoque, categorias e receita com o estoque de cada componente.',
+  description: 'Detalhes de um produto: estoque, categorias e receita com o estoque de cada componente. Com target_quantity, diz quanto falta comprar de cada componente para produzir essa quantidade.',
   group: 'products',
   interaction: 'auto',
   readOnly: true,
   view: 'product',
   input: {
     id: idSchema.describe('Id do produto (use lookup)'),
+    target_quantity: quantitySchema.optional().describe('Quantidade que o usuário quer produzir; use para "o que falta comprar para fazer N"'),
   },
-  run: (ctx, { id }) => runStockApi<Product>(ctx, { path: `/products/${id}` }, productDetail),
+  run: (ctx, { id, target_quantity }) => runStockApi<Product>(ctx, { path: `/products/${id}` }, product => productDetail(product, target_quantity ? Number(target_quantity) : undefined)),
 });
 
 export const productCreateTool = defineTool({
@@ -104,7 +141,7 @@ export const productCreateTool = defineTool({
     category_ids: z.array(idSchema).optional(),
     components: z.array(componentSchema).optional().describe('Receita'),
   },
-  form: { fields: productFields },
+  form: { variant: 'product', fields: productFields },
   run: (ctx, args) => runStockApi<Product>(ctx, { method: 'POST', path: '/products', body: { is_atomic: true, category_ids: [], components: [], ...args } }, product => `Produto criado: ${productDetail(product)}`),
 });
 
@@ -125,8 +162,14 @@ export const productUpdateTool = defineTool({
     category_ids: z.array(idSchema).optional(),
     components: z.array(componentSchema).optional(),
   },
-  form: { fields: productFields },
+  form: { variant: 'product', fields: productFields },
   subject: (ctx, { id }) => productSubject(ctx, id),
+  formContext: async (ctx, { id }) => {
+    const result = await callStockApi<Product>(ctx, { path: `/products/${id}` });
+
+    // Com itens no estoque a API recusa trocar atômico ↔ granel.
+    return result.ok ? { context: { product_id: id }, locked: result.data.items_count > 0 ? ['is_atomic'] : [] } : null;
+  },
   prefill: async (ctx, { id }) => {
     const result = await callStockApi<Product>(ctx, { path: `/products/${id}` });
 
@@ -157,6 +200,7 @@ export const productDeleteTool = defineTool({
   input: {
     id: idSchema.describe('Id do produto (use lookup)'),
   },
+  confirm: { messageKey: 'chat.blocks.confirmMessages.productDelete', labelKey: 'chat.blocks.confirmLabels.delete' },
   subject: (ctx, { id }) => productSubject(ctx, id),
   run: (ctx, { id }) => runStockApi(ctx, { method: 'DELETE', path: `/products/${id}` }, () => `Produto #${id} excluído.`, () => ({ id })),
 });

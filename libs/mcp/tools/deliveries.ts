@@ -7,7 +7,7 @@ import { listSummary, qty } from '../summary';
 import { DEFAULT_PER_PAGE, PACKAGE_STATUSES, idSchema, pageSchema, perPageSchema, quantitySchema } from '../schemas';
 import type { FormField } from '@/shared/chat/forms';
 
-type PackageItem = { product_id: number; name: string; quantity: string; unit: { abbreviation: string }; allocations: { item_id: number; code: string; quantity: string }[] };
+type PackageItem = { product_id: number; name: string; is_atomic: boolean; quantity: string; stock_quantity: string; unit: { abbreviation: string }; allocations: { item_id: number | null; code: string; quantity: string }[] };
 
 type Package = { id: number; status: 'pending' | 'delivered'; recipient: string | null; notes: string | null; delivered_at: string | null; created_at: string; created_by: { name: string } | null; items: PackageItem[] };
 
@@ -32,20 +32,25 @@ const packageItemSchema = z.object({
 });
 
 const packageFields: FormField[] = [
-  { name: 'recipient', type: 'text', max: 255, span: 12 },
+  { name: 'recipient', type: 'text', max: 255, span: 12, placeholderKey: 'chat.forms.placeholders.recipient' },
   {
     name: 'items',
     type: 'repeater',
+    labelKey: 'chat.forms.labels.packageItems',
     min: 1,
     span: 12,
+    messages: { min: 'chat.forms.validation.itemsRequired' },
     fields: [
-      { name: 'product_id', type: 'ref', source: 'products', required: true, span: 4 },
-      { name: 'quantity', type: 'decimal', positive: true, span: 4 },
-      { name: 'item_ids', type: 'ref', source: 'items', multiple: true, filterBy: { param: 'product_id', field: 'product_id' }, span: 4 },
+      { name: 'product_id', type: 'ref', source: 'products', required: true, span: 8, placeholderKey: 'chat.forms.placeholders.product' },
+      { name: 'quantity', type: 'decimal', positive: true, required: true, atomicFrom: 'product_id', span: 4, placeholderKey: 'chat.forms.placeholders.quantity', messages: { integer: 'chat.forms.validation.packageInteger', positive: 'chat.forms.validation.packageQuantity', required: 'chat.forms.validation.packageQuantity' } },
+      { name: 'allocation', type: 'enum', enumName: 'allocationMode', options: ['fefo', 'manual'], defaultValue: 'fefo', clientOnly: true, span: 12 },
+      { name: 'item_ids', type: 'ref', source: 'items', multiple: true, filterBy: { param: 'product_id', field: 'product_id' }, span: 12, placeholderKey: 'chat.forms.placeholders.itemPick' },
     ],
   },
-  { name: 'notes', type: 'textarea', span: 12 },
+  { name: 'notes', type: 'textarea', max: 10000, span: 12, placeholderKey: 'chat.forms.placeholders.notes', messages: { max: 'chat.forms.validation.notesMax' } },
 ];
+
+const ownItemIds = (item: PackageItem) => item.allocations.flatMap(allocation => (allocation.item_id === null ? [] : [allocation.item_id]));
 
 export const packagesListTool = defineTool({
   name: 'packages_list',
@@ -87,7 +92,7 @@ export const packageCreateTool = defineTool({
     recipient: z.string().trim().max(255).nullable().optional().describe('Destinatário'),
     notes: z.string().trim().max(10000).nullable().optional(),
   },
-  form: { fields: packageFields },
+  form: { variant: 'package', fields: packageFields },
   run: (ctx, args) => runStockApi<Package>(ctx, { method: 'POST', path: '/delivery-packages', body: args }, pkg => `Pacote criado: ${packageDetail(pkg)}`),
 });
 
@@ -104,17 +109,31 @@ export const packageUpdateTool = defineTool({
     recipient: z.string().trim().max(255).nullable().optional(),
     notes: z.string().trim().max(10000).nullable().optional(),
   },
-  form: { fields: packageFields },
+  form: { variant: 'package', fields: packageFields },
   subject: (ctx, { id }) => packageSubject(ctx, id),
+  // Atômicos abrem em "item a item" com os itens já separados: salvar sem mexer mantém os mesmos itens (o FEFO poderia trocar).
   prefill: async (ctx, { id }) => {
     const result = await callStockApi<Package>(ctx, { path: `/delivery-packages/${id}` });
-
     if (!result.ok) return null;
-
     return {
       recipient: result.data.recipient ?? '',
       notes: result.data.notes ?? '',
-      items: result.data.items.map(item => ({ product_id: item.product_id, quantity: String(Number(item.quantity)), item_ids: [] })),
+      items: result.data.items.map(item => ({
+        product_id: item.product_id,
+        quantity: String(Number(item.quantity)),
+        allocation: item.is_atomic ? 'manual' : 'fefo',
+        item_ids: item.is_atomic ? ownItemIds(item) : [],
+      })),
+    };
+  },
+  formContext: async (ctx, { id }) => {
+    const result = await callStockApi<Package>(ctx, { path: `/delivery-packages/${id}` });
+    if (!result.ok) return null;
+    return {
+      context: {
+        own_quantities: Object.fromEntries(result.data.items.map(item => [item.product_id, Number(item.quantity)])),
+        own_item_ids: result.data.items.flatMap(ownItemIds),
+      },
     };
   },
   run: (ctx, { id, ...changes }) => runStockApi<Package>(ctx, { method: 'PATCH', path: `/delivery-packages/${id}`, body: changes }, pkg => `Pacote atualizado: ${packageDetail(pkg)}`),
@@ -129,6 +148,7 @@ export const packageDeleteTool = defineTool({
   input: {
     id: idSchema.describe('Id do pacote'),
   },
+  confirm: { messageKey: 'chat.blocks.confirmMessages.packageDelete', labelKey: 'chat.blocks.confirmLabels.undo' },
   subject: (ctx, { id }) => packageSubject(ctx, id),
   run: (ctx, { id }) => runStockApi(ctx, { method: 'DELETE', path: `/delivery-packages/${id}` }, () => `Pacote #${id} excluído e reserva liberada.`, () => ({ id })),
 });
@@ -143,6 +163,12 @@ export const packageDeliverTool = defineTool({
   input: {
     id: idSchema.describe('Id do pacote'),
   },
+  confirm: { messageKey: 'chat.blocks.confirmMessages.packageDeliver', labelKey: 'chat.blocks.confirmLabels.deliver', variant: 'deliverPackage' },
   subject: (ctx, { id }) => packageSubject(ctx, id),
+  formContext: async (ctx, { id }) => {
+    const result = await callStockApi<Package>(ctx, { path: `/delivery-packages/${id}` });
+
+    return result.ok ? { context: { items: result.data.items } } : null;
+  },
   run: (ctx, { id }) => runStockApi<Package>(ctx, { method: 'POST', path: `/delivery-packages/${id}/deliver` }, pkg => `Pacote entregue: ${packageLine(pkg)}.`),
 });

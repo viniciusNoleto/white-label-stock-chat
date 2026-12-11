@@ -28,7 +28,7 @@ export function ListView({ block, kind, data }: { block: IBlock; kind: string; d
         label: t(action.labelKey),
         color: action.color,
         disabled: busy,
-        onClick: () => runAction(action.tool, action.args(row)),
+        onClick: () => runAction(action.tool, action.args(row), block.id),
       }));
   }
 

@@ -13,6 +13,13 @@ export const quantitySchema = z.preprocess(
   z.string().regex(QUANTITY_PATTERN, 'Quantidade decimal com até 4 casas, ex.: "2.5"').refine(value => Number(value) > 0, 'A quantidade deve ser maior que zero'),
 );
 
+export const nonNegativeQuantitySchema = z.preprocess(
+  value => typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim().replace(',', '.') : value,
+  z.string().regex(QUANTITY_PATTERN, 'Quantidade decimal com até 4 casas, ex.: "2.5"'),
+);
+
+export const MAX_ITEMS_BATCH = 500;
+
 export const dateSchema = z.string().regex(DATE_PATTERN, 'Data no formato AAAA-MM-DD');
 
 export const pageSchema = z.coerce.number().int().positive().optional();

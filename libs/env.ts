@@ -65,7 +65,7 @@ export function readLlmEnv(env: NodeJS.ProcessEnv = process.env): LlmEnv {
     apiKey: env.LLM_API_KEY || 'local',
     noThink: env.LLM_NO_THINK !== 'false',
     temperature: Number(env.LLM_TEMPERATURE ?? 0.2),
-    maxSteps: Number(env.LLM_MAX_STEPS ?? 6),
+    maxSteps: Number(env.LLM_MAX_STEPS ?? 10),
     timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 300_000),
   };
 }

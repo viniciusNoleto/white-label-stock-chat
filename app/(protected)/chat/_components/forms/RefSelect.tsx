@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FormSelect } from '@/src/components/form/Select';
 import { FormMultiSelect } from '@/src/components/form/MultiSelect';
@@ -16,14 +16,21 @@ type RefSelectProps = {
   clearable?: boolean;
   productId?: string | null;
   label: string;
+  description?: React.ReactNode;
+  placeholder?: string;
+  disabled?: boolean;
   required?: boolean;
   error?: string;
   value: string | string[] | null;
+  optionLabel?: (record: Record<string, any>) => string;
+  optionFilter?: (record: Record<string, any>) => boolean;
+  exclude?: string[];
+  onRecords?: (source: OptionSource, options: IOption[]) => void;
   onChange: (value: any) => void;
   onValidate?: () => void;
 };
 
-export function RefSelect({ source, multiple, clearable, productId, value, onChange, onValidate, ...props }: RefSelectProps) {
+export function RefSelect({ source, multiple, clearable, productId, value, optionLabel, optionFilter, exclude, onRecords, onChange, onValidate, ...props }: RefSelectProps) {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
@@ -37,6 +44,14 @@ export function RefSelect({ source, multiple, clearable, productId, value, onCha
     keepPreviousData: true,
   });
 
+  useEffect(() => {
+    if (options.length) onRecords?.(source, options);
+  }, [source, options, onRecords]);
+
+  const data = useMemo(() => options
+    .filter(option => ids.includes(option.value) || (!exclude?.includes(option.value) && (!optionFilter || !option.record || optionFilter(option.record))))
+    .map(option => (optionLabel && option.record ? { ...option, label: optionLabel(option.record) } : option)), [options, ids, exclude, optionFilter, optionLabel]);
+
   return (
     <UtilsIf
       cases={[
@@ -45,7 +60,7 @@ export function RefSelect({ source, multiple, clearable, productId, value, onCha
           content: () => (
             <FormMultiSelect<IOption>
               {...props}
-              data={options}
+              data={data}
               valueField="value"
               labelField="label"
               value={(value as string[]) ?? []}
@@ -62,7 +77,7 @@ export function RefSelect({ source, multiple, clearable, productId, value, onCha
           content: () => (
             <FormSelect<IOption>
               {...props}
-              data={options}
+              data={data}
               valueField="value"
               labelField="label"
               value={(value as string | null) ?? null}

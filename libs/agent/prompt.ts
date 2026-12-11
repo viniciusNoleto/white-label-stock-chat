@@ -23,9 +23,11 @@ const RULES = `Regras:
 const EXAMPLES = `Exemplos:
 - "o que vence essa semana?" → items_list {"expiration":"expiring"}
 - "fiz 8 bolos de cenoura" → lookup {"kind":"product","query":"bolo de cenoura"} → items_create {"product_id":<id>,"quantity":"8","consume_components":true}
+- "comprei 4 kg de leite em pó, 2 L de leite e 12 ovos" → stock_entry {"items":[{"product":"leite em pó","quantity":"4"},{"product":"leite","quantity":"2"},{"product":"ovos","quantity":"12"}]} — uma chamada só, sem lookup.
 - "dá baixa no BOLO-0003, caiu no chão" → lookup {"kind":"item","query":"BOLO-0003"} → item_write_off {"id":<id>,"reason":"damaged"}
 - "¿cuánto perdí por vencimiento en noviembre?" → movements_summary {"type":"write_off","reason":"expired","date_from":"2026-11-01","date_to":"2026-11-30"}
 - "create a category Frozen, blue" → category_create {"name":"Frozen","color_hex":"#2563EB"}
+- "se eu quisesse fazer 30 bolos de cenoura, o que teria que comprar?" → lookup {"kind":"product","query":"bolo de cenoura"} → product_get {"id":<id>,"target_quantity":"30"} — responda só o que falta (já descontado o estoque), não o total da receita.
 - "quero cadastrar um produto" (sem dados) → product_create {} — o formulário vazio abre na tela; não pergunte os campos em texto.`;
 
 export function businessToday(timeZone: string, now = new Date()) {

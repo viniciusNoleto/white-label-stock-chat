@@ -7,12 +7,14 @@ import { resolveApiMessage } from '@/src/utils/apiMessage';
 import { createActionService, type CreateActionServicePayload } from '../services/createAction';
 import type { IBlock } from '../models/Block';
 
-export function useCreateActionLogicData({ conversationId, onBlock }: { conversationId: string | null; onBlock: (block: IBlock) => void }) {
+export type CreateActionVariables = CreateActionServicePayload & { origin?: string | null };
+
+export function useCreateActionLogicData({ conversationId, onBlock }: { conversationId: string | null; onBlock: (block: IBlock, origin: string | null) => void }) {
   const { t, i18n } = useTranslation();
 
   const createActionMutation = useMutation({
-    mutationFn: (body: CreateActionServicePayload) => createActionService({ conversationId: conversationId!, body }),
-    onSuccess: (res) => onBlock(res.data),
+    mutationFn: ({ tool, args }: CreateActionVariables) => createActionService({ conversationId: conversationId!, body: { tool, args } }),
+    onSuccess: (res, variables) => onBlock(res.data, variables.origin ?? null),
     onError: (err: any) => {
       notifications.show({
         title: t('common.notifications.errorTitle'),

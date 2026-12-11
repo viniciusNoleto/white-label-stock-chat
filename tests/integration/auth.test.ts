@@ -15,9 +15,9 @@ describe('autenticação', () => {
     expect(response.status).toBe(200);
     expect(body.data).toEqual({ user: expect.objectContaining({ email: 'admin@test.com', is_admin: true }) });
     expect(JSON.stringify(body)).not.toContain('admin-token');
-    expect(cookies.access_token.value).toBe('admin-token');
-    expect(cookies.access_token.raw).toMatch(/HttpOnly/i);
-    expect(cookies.refresh_token.raw).toMatch(/HttpOnly/i);
+    expect(cookies.stock_chat_access_token.value).toBe('admin-token');
+    expect(cookies.stock_chat_access_token.raw).toMatch(/HttpOnly/i);
+    expect(cookies.stock_chat_refresh_token.raw).toMatch(/HttpOnly/i);
   });
 
   it('credenciais erradas repassam o erro da API sem gravar cookies', async () => {
@@ -26,14 +26,14 @@ describe('autenticação', () => {
     const response = await login(apiRequest('/api/auth/login', { method: 'POST', body: { email: 'admin@test.com', password: 'errada' } }));
 
     expect(response.status).toBe(422);
-    expect(readSetCookies(response).access_token).toBeUndefined();
+    expect(readSetCookies(response).stock_chat_access_token).toBeUndefined();
   });
 
   it('rotas do chat exigem sessão', async () => {
     installFakes();
 
     expect((await listConversations(apiRequest('/api/chat/conversations'))).status).toBe(401);
-    expect((await listConversations(apiRequest('/api/chat/conversations', { cookie: 'access_token=invalido' }))).status).toBe(401);
+    expect((await listConversations(apiRequest('/api/chat/conversations', { cookie: 'stock_chat_access_token=invalido' }))).status).toBe(401);
   });
 
   it('logout revoga na API e limpa os cookies', async () => {
@@ -44,6 +44,6 @@ describe('autenticação', () => {
 
     expect(response.status).toBe(200);
     expect(api.requests).toContain('POST /auth/logout');
-    expect(cookies.access_token.value).toBe('');
+    expect(cookies.stock_chat_access_token.value).toBe('');
   });
 });

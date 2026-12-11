@@ -4,8 +4,8 @@ import type { ToolGroup } from '@/libs/mcp/types';
 
 const GROUP_KEYWORDS: Record<Exclude<ToolGroup, 'lookup'>, string[]> = {
   dashboard: ['painel', 'dashboard', 'resumo', 'visao geral', 'como esta', 'como foi', 'como vai', 'panel', 'overview', 'resumen', 'como va', 'how is', 'how are', 'indicador', 'kpi', 'reposic', 'restock', 'reabastec', 'cobertura'],
-  stock: ['estoque', 'stock', 'item', 'itens', 'lote', 'vence', 'vencid', 'validade', 'expir', 'produzi', 'fiz ', 'fizemos', 'chegou', 'chegaram', 'entrada', 'producao', 'produc', 'baixa', 'ajust', 'mover', 'move ', 'mova', 'transfer', 'freezer', 'vitrine', 'inventario', 'quantidade', 'sobrou', 'caduc', 'inventory', 'batch', 'lot ', 'tira ', 'tirar', 'soma', 'acrescent', 'repor', 'recebi', 'recebemos', 'existencia', 'made ', 'produced', 'received', 'write off', 'write-off', 'dar de baja', 'hice', 'llegaron'],
-  products: ['produto', 'product', 'producto', 'receita', 'recipe', 'receta', 'sku', 'componente', 'ingrediente', 'atomico', 'granel', 'bulk'],
+  stock: ['estoque', 'stock', 'item', 'itens', 'lote', 'vence', 'vencid', 'validade', 'expir', 'produzi', 'fiz ', 'fizemos', 'chegou', 'chegaram', 'entrada', 'producao', 'produc', 'baixa', 'ajust', 'mover', 'move ', 'mova', 'transfer', 'freezer', 'vitrine', 'inventario', 'quantidade', 'sobrou', 'caduc', 'inventory', 'batch', 'lot ', 'tira ', 'tirar', 'soma', 'acrescent', 'repor', 'recebi', 'recebemos', 'comprei', 'compramos', 'compre ', 'bought', 'purchased', 'existencia', 'made ', 'produced', 'received', 'write off', 'write-off', 'dar de baja', 'hice', 'llegaron'],
+  products: ['produto', 'product', 'producto', 'receita', 'recipe', 'receta', 'sku', 'componente', 'ingrediente', 'materia', 'material', 'insumo', 'composic', 'atomico', 'granel', 'bulk', 'comprar', 'compra ', 'falta', 'buy', 'purchase'],
   units: ['unidade', 'unidad', 'unit', 'medida', 'abreviac', 'abbreviation'],
   categories: ['categoria', 'category', 'etiqueta', 'cor ', 'color'],
   storages: ['armazen', 'storage', 'almacen', 'local', 'prateleira', 'deposito', 'geladeira', 'camara', 'shelf', 'freezer', 'vitrine'],
@@ -43,7 +43,8 @@ export function routeToolGroups(message: string, previous: ToolGroup[], isAdmin:
 const CREATE_VERBS = [' cria', ' criar ', ' cadastr', ' registr', ' adicion', ' incluir ', ' novo ', ' nova ', ' crear ', ' crea ', ' nuevo ', ' nueva ', ' agreg', ' create ', ' add ', ' new '];
 
 const CREATE_TARGETS: [string, string[]][] = [
-  ['items_create', ['producao', 'produccion', 'production', 'entrada', 'lote', 'batch']],
+  ['stock_entry', ['entrada', 'compra', 'purchase']],
+  ['items_create', ['producao', 'produccion', 'production', 'lote', 'batch']],
   ['package_create', ['pacote', 'entrega', 'paquete', 'package', 'delivery']],
   ['product_create', ['produto', 'producto', 'product']],
   ['unit_create', ['unidade de medida', 'unidad de medida', 'unit of measure', ' unidade ', ' unidad ', ' unit ']],
@@ -58,4 +59,13 @@ export function detectCreateIntent(message: string): string | null {
   if (text.includes('?') || !CREATE_VERBS.some(verb => text.includes(verb))) return null;
 
   return CREATE_TARGETS.find(([, words]) => words.some(word => text.includes(word)))?.[0] ?? null;
+}
+
+const PURCHASE_VERBS = [' comprei', ' compramos', ' compre ', ' recebi ', ' recebemos', ' bought', ' purchased', ' recibi ', ' recibimos'];
+
+// Compra declarada ("comprei 2 kg de X") vira entrada direto: com o histórico de outro assunto, o modelo pequeno se perde.
+export function detectPurchase(message: string) {
+  const text = normalizeText(message);
+
+  return !text.includes('?') && PURCHASE_VERBS.some(verb => text.includes(verb));
 }

@@ -180,19 +180,18 @@ body {
   height: 0.3125rem;
   border: 1px solid theme(colors.primary.400);
   background-color: theme(colors.primary.300);
-  animation: 1.8s ease-in-out infinite;
 }
 
 .loader-box-flap-left {
   left: 0;
   transform-origin: left bottom;
-  animation-name: loader-flap-left;
+  animation: loader-flap-left 2s ease-in-out infinite;
 }
 
 .loader-box-flap-right {
   right: 0;
   transform-origin: right bottom;
-  animation-name: loader-flap-right;
+  animation: loader-flap-right 2s ease-in-out infinite;
 }
 
 .loader-box-item {
@@ -204,7 +203,7 @@ body {
   margin-left: -0.5rem;
   border: 1px solid theme(colors.primary.600);
   background-color: theme(colors.primary.500);
-  animation: loader-item 1.8s ease-in-out infinite;
+  animation: loader-item 2s ease-in infinite;
 }
 
 :root[data-mantine-color-scheme='dark'] .loader-box-body {
@@ -225,43 +224,46 @@ body {
 
 @keyframes loader-flap-left {
   0%,
-  15%,
-  90%,
+  85%,
   100% {
     transform: rotate(0deg);
   }
 
-  35%,
-  70% {
+  15%,
+  65% {
     transform: rotate(-125deg);
   }
 }
 
 @keyframes loader-flap-right {
   0%,
-  15%,
-  90%,
+  85%,
   100% {
     transform: rotate(0deg);
   }
 
-  35%,
-  70% {
+  15%,
+  65% {
     transform: rotate(125deg);
   }
 }
 
 @keyframes loader-item {
   0%,
-  30%,
-  80%,
-  100% {
-    transform: translateY(0);
+  15% {
+    opacity: 0;
+    transform: translateY(-2.75rem);
   }
 
-  48%,
-  62% {
-    transform: translateY(-1.75rem);
+  25% {
+    opacity: 1;
+    transform: translateY(-2.75rem);
+  }
+
+  50%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 

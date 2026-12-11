@@ -8,6 +8,7 @@ import { useBlockInteractionLogicData } from '@/src/resources/block/logics/Block
 import type { IBlock } from '@/src/resources/block/models/Block';
 import type { ConfirmLine, ConfirmPayload } from '@/src/shared/chat/blocks';
 import { useChat } from '../ChatContext';
+import { DeliverSummary, deliveryShortage } from './DeliverSummary';
 import { ErrorNotice } from './ErrorNotice';
 import { ResultSection } from './ResultSection';
 
@@ -29,6 +30,10 @@ export function ConfirmBlock({ block }: { block: IBlock }) {
   } = useBlockInteractionLogicData({ blockId: block.id, onBlock: updateBlock });
 
   const loadingAction = interactIsLoading ? variables?.action : null;
+
+  const deliverItems = payload.variant === 'deliverPackage' ? (payload.context?.items ?? []) : [];
+
+  const blocked = deliveryShortage(deliverItems);
 
   return (
     <UtilsIf
@@ -57,6 +62,18 @@ export function ConfirmBlock({ block }: { block: IBlock }) {
                 {() => <ErrorNotice error={payload.error!} />}
               </UtilsIf>
 
+              <UtilsIf condition={!!payload.messageKey}>
+                {() => (
+                  <p className="text-sm text-gray-700 dark:text-gray-300">
+                    {t(payload.messageKey!, { name: block.subject ?? '' })}
+                  </p>
+                )}
+              </UtilsIf>
+
+              <UtilsIf condition={payload.variant === 'deliverPackage'}>
+                {() => <DeliverSummary items={deliverItems} />}
+              </UtilsIf>
+
               <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                 <UtilsFor
                   each={payload.lines ?? []}
@@ -76,7 +93,7 @@ export function ConfirmBlock({ block }: { block: IBlock }) {
                 </UtilsFor>
               </dl>
 
-              <UtilsIf condition={!!payload.irreversible}>
+              <UtilsIf condition={!!payload.irreversible && !payload.messageKey}>
                 {() => (
                   <p className="border-l-2 border-red-500 bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">
                     {t('chat.blocks.irreversible')}
@@ -112,11 +129,11 @@ export function ConfirmBlock({ block }: { block: IBlock }) {
                 <FormButton
                   color={payload.destructive ? 'red' : 'primary'}
                   leftIcon="lucide:check"
-                  disabled={interactIsLoading}
+                  disabled={interactIsLoading || blocked}
                   loading={loadingAction === 'confirm'}
                   onClick={() => interact({ action: 'confirm' })}
                 >
-                  {t('chat.blocks.confirm')}
+                  {t(payload.confirmLabelKey ?? 'chat.blocks.confirm')}
                 </FormButton>
               </div>
             </div>

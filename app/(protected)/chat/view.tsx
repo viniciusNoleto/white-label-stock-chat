@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { produce } from 'immer';
+import { usePathname } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { UtilsIf } from '@/src/components/utils/If';
@@ -22,6 +23,8 @@ import { MessageBubble } from './_components/MessageBubble';
 import { QuickPrompts } from './_components/QuickPrompts';
 import { StatusLine } from './_components/StatusLine';
 import { Timeline } from './_components/Timeline';
+import { ActionModal } from './_components/blocks/ActionModal';
+import { useActionModal } from './_components/useActionModal';
 
 export function ChatView({ user, conversationId: initialConversationId }: { user: IAuthUser; conversationId: string | null }) {
   const { t } = useTranslation();
@@ -34,7 +37,7 @@ export function ChatView({ user, conversationId: initialConversationId }: { user
     queryKey: GET_CONVERSATION_KEY(conversationId ?? ''),
     queryFn: ({ signal }) => getConversationService({ signal, conversationId: conversationId! }),
     enabled: !!conversationId,
-    refetchOnMount: false,
+    staleTime: Infinity,
   });
 
   const detail = detailData?.data;
@@ -42,7 +45,8 @@ export function ChatView({ user, conversationId: initialConversationId }: { user
   usePageTitle(detail?.conversation.title ?? t('chat.newConversation'));
 
   const setTimeline = useCallback((id: string, recipe: (draft: ConversationDetail) => void) => {
-    queryClient.setQueryData<AppApiResponse<ConversationDetail>>(GET_CONVERSATION_KEY(id), previous => previous && produce(previous, (draft) => {
+    // ConversationDetail é classe e o immer não cria draft de classe: sem a cópia simples ele muta in-place e a query não re-renderiza.
+    queryClient.setQueryData<AppApiResponse<ConversationDetail>>(GET_CONVERSATION_KEY(id), previous => previous && produce({ ...previous, data: { ...previous.data } }, (draft) => {
       recipe(draft.data as ConversationDetail);
     }));
   }, [queryClient]);
@@ -61,7 +65,20 @@ export function ChatView({ user, conversationId: initialConversationId }: { user
 
   const busy = status !== 'idle';
 
-  const updateBlock = useCallback((block: IBlock) => {
+  const pathname = usePathname();
+  const [lastPathname, setLastPathname] = useState(pathname);
+
+  // A conversa criada aqui só troca a URL (replaceState): a página /chat continua montada, então "nova conversa" precisa zerar o estado.
+  if (pathname !== lastPathname) {
+    setLastPathname(pathname);
+    if (pathname === '/chat') setConversationId(null);
+  }
+
+  useEffect(() => {
+    if (pathname === '/chat') stop();
+  }, [pathname, stop]);
+
+  const updateTimelineBlock = useCallback((block: IBlock) => {
     if (!conversationId) return;
 
     setTimeline(conversationId, (draft) => {
@@ -71,24 +88,20 @@ export function ChatView({ user, conversationId: initialConversationId }: { user
     });
   }, [conversationId, setTimeline]);
 
+  const { modalBlock, updateBlock, open: openModal, close: closeModal } = useActionModal({ onTimelineBlock: updateTimelineBlock });
+
   const {
     createActionMutation: { mutate: createAction },
   } = useCreateActionLogicData({
     conversationId,
-    onBlock: (block) => {
-      if (!conversationId) return;
-
-      setTimeline(conversationId, (draft) => {
-        draft.timeline.push({ type: 'block', seq: Number.MAX_SAFE_INTEGER, block });
-      });
-    },
+    onBlock: (block, origin) => openModal(block, origin),
   });
 
   const contextValue = useMemo<ChatContextValue>(() => ({
     isAdmin: user.is_admin,
     busy,
     updateBlock,
-    runAction: (tool, args) => createAction({ tool, args }),
+    runAction: (tool, args, origin) => createAction({ tool, args, origin }),
     sendText: text => send(text),
   }), [user.is_admin, busy, updateBlock, createAction, send]);
 
@@ -104,14 +117,13 @@ export function ChatView({ user, conversationId: initialConversationId }: { user
         icon="lucide:messages-square"
         title={detail?.conversation.title ?? t('chat.newConversation')}
         subtitle={t('chat.subtitle')}
-        running={busy}
       />
 
       <div
         ref={scrollRef}
         className="relative flex-1 min-h-0 overflow-y-auto"
       >
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 sm:px-8">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-5 sm:px-8">
           <UtilsIf
             cases={[
               {
@@ -157,7 +169,7 @@ export function ChatView({ user, conversationId: initialConversationId }: { user
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-gray-200 bg-white/80 px-4 py-3 backdrop-blur-sm sm:px-8 dark:border-neutral-800 dark:bg-neutral-900/80">
+      <div className="shrink-0 border-t border-gray-200 bg-white px-4 pt-3 pb-1 sm:px-8 dark:border-neutral-800 dark:bg-neutral-900">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-1.5">
           <Composer
             busy={busy}
@@ -170,6 +182,11 @@ export function ChatView({ user, conversationId: initialConversationId }: { user
           </p>
         </div>
       </div>
+
+      <ActionModal
+        block={modalBlock}
+        onClose={closeModal}
+      />
     </ChatContext.Provider>
   );
 }

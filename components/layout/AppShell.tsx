@@ -26,7 +26,7 @@ export function AppShell({ user, children }: { user: IAuthUser; children: React.
           {children}
         </main>
 
-        <AttributionFooter />
+        <AttributionFooter className="bg-white py-2 text-[11px] backdrop-blur-none dark:bg-neutral-900" />
       </div>
     </div>
   );

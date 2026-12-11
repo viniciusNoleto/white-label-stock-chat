@@ -7,11 +7,13 @@ export type ChatContextValue = {
   isAdmin: boolean;
   busy: boolean;
   updateBlock: (block: IBlock) => void;
-  runAction: (tool: string, args: Record<string, any>) => void;
+  runAction: (tool: string, args: Record<string, any>, origin?: string | null) => void;
   sendText: (text: string) => void;
 };
 
 export const ChatContext = createContext<ChatContextValue | null>(null);
+
+export const ViewOriginContext = createContext<string | null>(null);
 
 export function useChat() {
   const context = useContext(ChatContext);

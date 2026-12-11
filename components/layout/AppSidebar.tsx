@@ -94,7 +94,7 @@ export function AppSidebar({ open, onClose }: { open: boolean; onClose: () => vo
         </div>
 
         <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pt-5">
-          <p className="px-5 pb-1.5 text-[13px] text-gray-500 dark:text-gray-400">
+          <p className="px-5 pb-1 text-xs text-gray-500 dark:text-gray-400">
             {t('sidebar.conversations')}
           </p>
 
@@ -102,7 +102,7 @@ export function AppSidebar({ open, onClose }: { open: boolean; onClose: () => vo
             each={conversations}
             eachKey={({ item }) => item.id}
             empty={(
-              <p className="px-5 py-2 text-sm text-gray-500 dark:text-gray-400">
+              <p className="px-5 py-2 text-xs text-gray-500 dark:text-gray-400">
                 {t('sidebar.noConversations')}
               </p>
             )}
@@ -117,7 +117,7 @@ export function AppSidebar({ open, onClose }: { open: boolean; onClose: () => vo
                     onClick={onClose}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'relative flex h-10 min-w-0 flex-1 items-center gap-3 pl-5 pr-10 text-[15px] text-gray-700 outline-none transition-colors hover:bg-stone-50 hover:text-gray-950 dark:text-gray-300 dark:hover:bg-neutral-800/60 dark:hover:text-white',
+                      'relative flex h-9 min-w-0 flex-1 items-center gap-2.5 pl-5 pr-10 text-[13px] text-gray-700 outline-none transition-colors hover:bg-stone-50 hover:text-gray-950 dark:text-gray-300 dark:hover:bg-neutral-800/60 dark:hover:text-white',
                       active && 'bg-primary-500/8! font-medium text-primary-700! dark:bg-primary-500/15! dark:text-primary-200!',
                     )}
                   >
@@ -128,7 +128,7 @@ export function AppSidebar({ open, onClose }: { open: boolean; onClose: () => vo
 
                     <Icon
                       icon="lucide:message-square"
-                      className={cn('size-[18px] shrink-0', active ? 'text-primary-600 dark:text-primary-300' : 'text-gray-500 dark:text-gray-400')}
+                      className={cn('size-4 shrink-0', active ? 'text-primary-600 dark:text-primary-300' : 'text-gray-500 dark:text-gray-400')}
                     />
 
                     <span className="flex-1 truncate transition-transform duration-200 ease-out group-hover:translate-x-1 motion-reduce:transition-none">

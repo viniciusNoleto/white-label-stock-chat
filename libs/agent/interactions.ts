@@ -25,16 +25,18 @@ function normalizeValue(field: FormField | undefined, value: any): any {
   if (!field) return value;
 
   if (field.type === 'repeater') {
+    const subFields = field.fields.filter(sub => !sub.clientOnly);
+
     return Array.isArray(value)
-      ? value.map(row => Object.fromEntries(Object.entries(row ?? {}).map(([key, cell]) => [key, normalizeValue(field.fields.find(sub => sub.name === key), cell)]).filter(([, cell]) => cell !== undefined)))
+      ? value.map(row => Object.fromEntries(subFields.map(sub => [sub.name, normalizeValue(sub, row?.[sub.name])]).filter(([, cell]) => cell !== undefined && cell !== null)))
       : [];
   }
 
-  if (value === '' || value === undefined) return field.type === 'ref' && field.clearable ? null : undefined;
+  if (value === '' || value === undefined) return (field.type === 'ref' || field.type === 'date') && field.clearable ? null : undefined;
 
   if (field.type === 'ref' && field.multiple) return Array.isArray(value) ? value.map(Number) : [];
   if (field.type === 'ref' || field.type === 'integer') return value === null ? null : Number(value);
-  if (field.type === 'decimal') return String(value).replace(',', '.');
+  if (field.type === 'decimal') return value === null ? undefined : String(value).replace(',', '.');
 
   return value;
 }
@@ -43,18 +45,28 @@ function cleanRepeaterRows(rows: any[]) {
   return rows.map(row => Object.fromEntries(Object.entries(row).filter(([key, value]) => !(key === 'item_ids' && Array.isArray(value) && value.length === 0))));
 }
 
+function normalizedArg(field: FormField, raw: any) {
+  const value = normalizeValue(field, raw);
+
+  return field.type === 'repeater' && Array.isArray(value) ? cleanRepeaterRows(value) : value;
+}
+
 export function formValuesToArgs(tool: StockTool<any>, block: StoredBlock, values: Record<string, any>) {
-  const fields = tool.form?.fields ?? [];
-  const initial = ((block.payload as Record<string, any>).initial ?? null) as Record<string, any> | null;
+  const fields = (tool.form?.fields ?? []).filter(field => !field.clientOnly);
+  const payload = block.payload as Record<string, any>;
+  const initial = (payload.initial ?? null) as Record<string, any> | null;
+  // Campo travado (ex.: produto da linha de onde a ação saiu) vale o que o bloco propôs, não o que veio do navegador.
+  const locked = new Set<string>(payload.locked ?? []);
   const args: Record<string, any> = { ...(block.args as Record<string, any>) };
 
   for (const field of fields) {
-    let value = normalizeValue(field, values[field.name]);
+    const value = normalizedArg(field, locked.has(field.name) ? payload.values?.[field.name] : values[field.name]);
 
-    if (field.type === 'repeater' && Array.isArray(value)) value = cleanRepeaterRows(value);
     if (value === undefined) continue;
+    // Campo limpo vira null, mas z.coerce.number() transforma null em 0: só manda null a quem aceita.
+    if (value === null && !tool.input[field.name]?.safeParse(null).success) continue;
     // Edição parcial (PATCH): só o que mudou em relação ao registro atual.
-    if (tool.partial && initial && isEqual(normalizeValue(field, initial[field.name]), value)) continue;
+    if (tool.partial && initial && isEqual(normalizedArg(field, initial[field.name]), value)) continue;
     if (field.type === 'repeater' && !tool.partial && Array.isArray(value) && value.length === 0 && field.min === undefined) continue;
 
     args[field.name] = value;
