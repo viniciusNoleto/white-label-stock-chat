@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.env
+npm-debug.log*
+.agents
+.claude
+.github
+docs
+tests
+test-results
+playwright-report
+coverage
+*.tsbuildinfo
+docker-compose.*.yml

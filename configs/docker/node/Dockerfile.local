@@ -1,0 +1,9 @@
+FROM node:24-alpine
+
+USER node
+
+WORKDIR /app
+
+EXPOSE 3000
+
+CMD ["npm", "run", "dev"]

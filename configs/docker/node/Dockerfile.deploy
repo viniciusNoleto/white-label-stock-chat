@@ -1,0 +1,53 @@
+ARG NODE_IMAGE=node:24-alpine
+
+FROM ${NODE_IMAGE} AS deps
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci
+
+FROM deps AS migrator
+
+COPY package*.json drizzle.config.ts tsconfig.json ./
+COPY db ./db
+COPY libs ./libs
+COPY shared ./shared
+COPY resources ./resources
+
+USER node
+
+CMD ["npm", "run", "db:migrate"]
+
+FROM deps AS builder
+
+# NEXT_PUBLIC_* são embutidas no bundle do client no build; o .env não entra na imagem.
+ARG NEXT_PUBLIC_APP_NAME
+ARG NEXT_PUBLIC_APP_DESCRIPTION
+ENV NEXT_PUBLIC_APP_NAME=${NEXT_PUBLIC_APP_NAME}
+ENV NEXT_PUBLIC_APP_DESCRIPTION=${NEXT_PUBLIC_APP_DESCRIPTION}
+
+COPY . .
+RUN npm run build
+
+FROM ${NODE_IMAGE} AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+# Sem isso o server.js escuta só no hostname do container e o healthcheck em 127.0.0.1 falha.
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3000
+
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+
+USER node
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/api/health > /dev/null || exit 1
+
+CMD ["node", "server.js"]

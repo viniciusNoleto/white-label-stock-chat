@@ -1,0 +1,10 @@
+# NVIDIA GPU for Ollama (requires nvidia-container-toolkit on the host): make up gpu=1
+services:
+  white-label-stock-chat-ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

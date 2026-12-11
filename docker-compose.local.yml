@@ -1,0 +1,64 @@
+services:
+  white-label-stock-chat-front:
+    container_name: white-label-stock-chat-front
+    user: node
+    restart: unless-stopped
+    tty: true
+    build:
+      dockerfile: ./configs/docker/node/Dockerfile.local
+    volumes:
+      - ./:/app/
+    ports:
+      - ${APP_PORT:-3030}:3000
+    networks:
+      - white-label-stock-chat-network
+      - stock-api
+    depends_on:
+      white-label-stock-chat-postgres:
+        condition: service_healthy
+
+  white-label-stock-chat-postgres:
+    container_name: white-label-stock-chat-postgres
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGPORT: ${POSTGRES_PORT}
+    volumes:
+      - white-label-stock-chat-postgres-data:/var/lib/postgresql/data
+    networks:
+      - white-label-stock-chat-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  white-label-stock-chat-ollama:
+    container_name: white-label-stock-chat-ollama
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_CONTEXT_LENGTH: 8192
+    volumes:
+      - white-label-stock-chat-ollama-data:/root/.ollama
+    networks:
+      - white-label-stock-chat-network
+
+networks:
+  white-label-stock-chat-network:
+    name: white-label-stock-chat-network
+    driver: bridge
+  stock-api:
+    name: ${STOCK_API_NETWORK:-white-label-stock-api-network}
+    external: true
+
+volumes:
+  white-label-stock-chat-postgres-data:
+    name: white-label-stock-chat-postgres-data
+  white-label-stock-chat-ollama-data:
+    name: white-label-stock-chat-ollama-data
